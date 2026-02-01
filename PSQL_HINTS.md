@@ -48,13 +48,10 @@
 
     sudo cat /Library/PostgreSQL/18/data/pg_hba.conf 
 
-
     #### postgresql remove macos
 
     open /Library/PostgreSQL/<version>/uninstall-postgresql.app
     open /Library/PostgreSQL/18/uninstall-postgresql.app
-
-
 
     sudo /Library/PostgreSQL/<version>/uninstall-postgresql.app/Contents/MacOS/installbuilder.sh
     sudo /Library/PostgreSQL/18/uninstall-postgresql.app/Contents/MacOS/installbuilder.sh

@@ -3,17 +3,23 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { User } from './entities/user.entity';
+import { DatabaseService } from '../database/database.service';
 import * as bcrypt from 'bcryptjs';
+
+export interface User {
+  id: string;
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  isVerified: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 @Injectable()
 export class UsersService {
-  constructor(
-    @InjectRepository(User)
-    private readonly usersRepository: Repository<User>,
-  ) {}
+  constructor(private readonly databaseService: DatabaseService) {}
 
   async create(
     email: string,
@@ -21,9 +27,7 @@ export class UsersService {
     firstName: string,
     lastName: string,
   ): Promise<User> {
-    const existingUser = await this.usersRepository.findOne({
-      where: { email },
-    });
+    const existingUser = await this.findByEmail(email).catch(() => null);
 
     if (existingUser) {
       throw new ConflictException('Email already exists');
@@ -31,38 +35,44 @@ export class UsersService {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const user = this.usersRepository.create({
-      email,
-      password: hashedPassword,
-      firstName,
-      lastName,
-    });
+    const result = await this.databaseService.query(
+      `INSERT INTO users (email, password, "firstName", "lastName")
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, email, password, "firstName", "lastName", "isVerified", "createdAt", "updatedAt"`,
+      [email, hashedPassword, firstName, lastName],
+    );
 
-    return this.usersRepository.save(user);
+    return this.mapRowToUser(result.rows[0]);
   }
 
   async findByEmail(email: string): Promise<User> {
-    const user = await this.usersRepository.findOne({
-      where: { email },
-    });
+    const result = await this.databaseService.query(
+      `SELECT id, email, password, "firstName", "lastName", "isVerified", "createdAt", "updatedAt"
+       FROM users
+       WHERE email = $1`,
+      [email],
+    );
 
-    if (!user) {
+    if (result.rows.length === 0) {
       throw new NotFoundException('User not found');
     }
 
-    return user;
+    return this.mapRowToUser(result.rows[0]);
   }
 
   async findById(id: string): Promise<User> {
-    const user = await this.usersRepository.findOne({
-      where: { id },
-    });
+    const result = await this.databaseService.query(
+      `SELECT id, email, password, "firstName", "lastName", "isVerified", "createdAt", "updatedAt"
+       FROM users
+       WHERE id = $1`,
+      [id],
+    );
 
-    if (!user) {
+    if (result.rows.length === 0) {
       throw new NotFoundException('User not found');
     }
 
-    return user;
+    return this.mapRowToUser(result.rows[0]);
   }
 
   async validatePassword(
@@ -70,5 +80,18 @@ export class UsersService {
     hashedPassword: string,
   ): Promise<boolean> {
     return bcrypt.compare(plainPassword, hashedPassword);
+  }
+
+  private mapRowToUser(row: any): User {
+    return {
+      id: row.id,
+      email: row.email,
+      password: row.password,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      isVerified: row.isVerified,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
   }
 }
